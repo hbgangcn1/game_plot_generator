@@ -594,10 +594,10 @@ def llm_based_dilemma_analysis(text, language):
     try:
         if language == "中文":
             prompt = f"""
-            请分析以下游戏剧情中是否包含道德困境：
+            请分析以下游戏剧情中是否包含道德困境（请用中文回答）：
             {text}
 
-            回答格式：
+            回答格式（使用JSON格式）：
             {{
                 "moral_dilemma": <true/false>,
                 "dilemma_type": "<类型>",
@@ -609,7 +609,7 @@ def llm_based_dilemma_analysis(text, language):
             Analyze whether the following game plot contains a moral dilemma:
             {text}
 
-            Response format:
+            Response format (use JSON format):
             {{
                 "moral_dilemma": <true/false>,
                 "dilemma_type": "<type>",
@@ -626,10 +626,18 @@ def llm_based_dilemma_analysis(text, language):
         )
 
         result = json.loads(response.choices[0].message.content)
+
         if result.get("moral_dilemma", False):
             # 使用多语言标签
             analysis_type = get_i18n_text("deep_analysis")
-            return True, f"{analysis_type}: {result.get('dilemma_type', '')}"
+
+            # 获取困境类型
+            d_type = result.get('dilemma_type', '')
+
+            # 构建消息避免长行
+            msg = f"{analysis_type}: {d_type}"
+            return True, msg
+
         return False, get_i18n_text("no_moral_dilemma")
 
     except Exception as e:
@@ -1032,46 +1040,47 @@ if st.session_state.get("generated_plot"):
                 delta=static_coverage
             )
 
-        # 场景元素检测
-        if st.session_state.language == "中文":
-            if "武侠" in st.session_state.world_type:
-                wuxia_elements = ["江湖", "门派", "武功", "侠客"]
-                found_elements = [
-                    el for el in wuxia_elements
-                    if el in st.session_state.generated_plot
-                ]
-            elif "赛博朋克" in st.session_state.world_type:
-                cyber_elements = ["人工智能", "义体", "黑客", "企业"]
-                found_elements = [
-                    el for el in cyber_elements
-                    if el in st.session_state.generated_plot
-                ]
-            else:
-                found_elements = []
-        else:
-            if "Wuxia" in st.session_state.world_type:
-                wuxia_elements = ["jianghu", "sect", "kungfu", "hero"]
-                found_elements = [
-                    el for el in wuxia_elements
-                    if el in st.session_state.generated_plot
-                ]
-            elif "Cyberpunk" in st.session_state.world_type:
-                cyber_elements = ["AI", "cybernetics", "hacker", "corporate"]
-                found_elements = [
-                    el for el in cyber_elements
-                    if el in st.session_state.generated_plot
-                ]
-            else:
-                found_elements = []
+    # 场景元素检测 - 修复版本
+    # 定义世界观元素映射
+    worldview_elements = {}
+    if st.session_state.language == "中文":
+        worldview_elements = {
+            "武侠": [
+                "江湖", "门派", "武功", "侠客",
+                "武林", "秘籍"
+            ],
+            "赛博朋克": [
+                "人工智能", "义体", "黑客",
+                "企业", "霓虹", "虚拟现实"
+            ],
+            "奇幻": [
+                "魔法", "巨龙", "精灵", "矮人",
+                "巫师", "城堡", "圣骑士"
+            ]
+        }
+    else:
+        worldview_elements = {
+            "Wuxia": [
+                "jianghu", "sect", "kungfu", "hero",
+                "martial arts", "secret manual"
+            ],
+            "Cyberpunk": [
+                "AI", "cybernetics", "hacker",
+                "corporation", "neon", "VR"
+            ],
+            "Fantasy": [
+                "magic", "dragon", "elf", "dwarf",
+                "wizard", "castle", "paladin"
+            ]
+        }
 
-        elements_label = (
-            "**检测到的场景元素:**" if st.session_state.language == "中文"
-            else "**Detected Scenario Elements:**"
-        )
-        info_label = (
-            "当前世界观未启用元素检测" if st.session_state.language == "中文"
-            else "Element detection not enabled for current worldview"
-        )
+    # 检查当前世界观是否在映射中
+    if st.session_state.world_type in worldview_elements:
+        elements_list = worldview_elements[st.session_state.world_type]
+        found_elements = [
+            el for el in elements_list
+            if el in st.session_state.generated_plot
+        ]
 
         if found_elements:
             st.markdown(f"**{get_i18n_text('detected_elements')}:**")
@@ -1079,7 +1088,14 @@ if st.session_state.get("generated_plot"):
             for i, el in enumerate(found_elements):
                 cols[i % 2].success(f"✓ {el}")
         else:
-            st.info(get_i18n_text("detection_disabled"))
+            no_elements_text = (
+                "未检测到场景元素"
+                if st.session_state.language == "中文"
+                else "No elements detected"
+            )
+            st.info(no_elements_text)
+    else:
+        st.info(get_i18n_text("detection_disabled"))
 
     analysis_title = (
         "📊 剧情智能分析"
